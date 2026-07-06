@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+	<title>DentaView · 3D Teeth Scan Viewer</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com"/>
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+	<link rel="stylesheet" href="style.css"/>
+	<script type="importmap">
+	{
+		"imports": {
+			"three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+			"three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+		}
+	}
+	</script>
+</head>
+<body>
+	<div class="app">
+		<header class="topbar">
+			<div class="brand">
+				<span class="logo">🦷</span>
+				<div class="brand-text">
+					<span class="brand-name">DentaView</span>
+					<span class="brand-sub">3D dental scan viewer &amp; editor</span>
+				</div>
+			</div>
+			<div class="topbar-actions">
+				<span class="pill" id="scanCount">0 scans</span>
+			</div>
+		</header>
+
+		<div class="body">
+			<aside class="sidebar">
+				<section class="card">
+					<h2 class="card-title">Upload</h2>
+					<label id="dropzone" class="dropzone" for="fileInput">
+						<span class="dz-icon">⬆️</span>
+						<span class="dz-main">Drop a scan or <u>browse</u></span>
+						<span class="dz-sub">STL · OBJ · PLY · glTF/GLB · max 150 MB</span>
+						<input type="file" id="fileInput" accept=".stl,.obj,.ply,.glb,.gltf" hidden/>
+					</label>
+					<div id="fileChosen" class="file-chosen hidden">
+						<span id="fileChosenName" class="fc-name"></span>
+						<button id="uploadBtn" class="btn btn-primary" type="button">Upload</button>
+					</div>
+				</section>
+
+				<section class="card grow">
+					<h2 class="card-title">Gallery</h2>
+					<ul id="gallery" class="gallery"></ul>
+				</section>
+			</aside>
+
+			<main class="viewer-pane">
+				<div class="toolbar glass">
+					<div class="seg" role="group" aria-label="Camera angles">
+						<button type="button" data-view="front">Front</button>
+						<button type="button" data-view="back">Back</button>
+						<button type="button" data-view="left">Left</button>
+						<button type="button" data-view="right">Right</button>
+						<button type="button" data-view="top">Top</button>
+						<button type="button" data-view="bottom">Bottom</button>
+					</div>
+					<div class="tb-spacer"></div>
+					<label class="switch"><input type="checkbox" id="wireframeToggle"/><span>Wireframe</span></label>
+					<button type="button" id="resetBtn" class="btn btn-ghost">↺ Reset view</button>
+				</div>
+
+				<div id="viewer" class="viewer">
+					<div id="viewerHint" class="viewer-hint">
+						<div class="vh-emoji">🦷</div>
+						<div class="vh-title">No scan loaded</div>
+						<div class="vh-sub">Upload a file or pick one from the gallery to begin</div>
+					</div>
+
+					<!-- floating tooth inspector -->
+					<div id="inspector" class="inspector glass hidden">
+						<div class="insp-head">
+							<span class="insp-dot"></span>
+							<span id="inspName" class="insp-name">Tooth</span>
+							<button id="inspClose" class="insp-close" title="Deselect (Esc)">✕</button>
+						</div>
+						<div class="insp-modes seg" role="group" aria-label="Transform mode">
+							<button type="button" data-mode="translate" class="active">✥ Move</button>
+							<button type="button" data-mode="rotate">⟳ Rotate</button>
+							<button type="button" data-mode="scale">⤢ Scale</button>
+						</div>
+						<p class="insp-tip">Drag the on-model gizmo to edit. Keys: <b>W</b>/<b>E</b>/<b>R</b>, <b>Esc</b>.</p>
+					</div>
+
+					<button id="resetTeethBtn" class="btn btn-ghost reset-teeth hidden" type="button">↺ Reset teeth</button>
+				</div>
+			</main>
+		</div>
+	</div>
+
+	<div id="toasts" class="toasts"></div>
+	<script type="module" src="app.js"></script>
+</body>
+</html>

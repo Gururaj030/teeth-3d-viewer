@@ -1,0 +1,23 @@
+### Build output ###
+target/
+data/
+!.mvn/wrapper/maven-wrapper.jar
+
+### IDE / editor ###
+.idea/
+*.iml
+.vscode/
+.claude/
+.DS_Store
+
+### Eclipse / Spring Tool Suite workspace clutter ###
+.metadata/
+.recommenders/
+.apt_generated/
+.settings/
+.classpath
+.project
+bin/
+
+### Unrelated project imported into this workspace ###
+spring-petclinic/
