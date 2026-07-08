@@ -60,11 +60,11 @@ function renderDims() {
 }
 unitSelect.addEventListener('change', renderDims);
 
-// ---- ribbon (camera angle tabs) ----
-document.querySelectorAll('.ribbon-tab').forEach((b) =>
+// ---- view-angle switch ----
+document.querySelectorAll('.view-tab').forEach((b) =>
 	b.addEventListener('click', () => { applyView(b.dataset.view); setActiveView(b.dataset.view); }));
 function setActiveView(view) {
-	document.querySelectorAll('.ribbon-tab').forEach((b) =>
+	document.querySelectorAll('.view-tab').forEach((b) =>
 		b.classList.toggle('active', b.dataset.view === view));
 }
 
@@ -141,7 +141,13 @@ async function refreshGallery() {
 	const scans = await (await fetch(API)).json();
 	scanCount.textContent = `${scans.length} scan${scans.length === 1 ? '' : 's'}`;
 	galleryEl.innerHTML = '';
-	if (!scans.length) { galleryEl.innerHTML = '<li class="empty">No scans yet — upload one above.</li>'; return; }
+	if (!scans.length) {
+		galleryEl.innerHTML = `<li class="empty">
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+			<span>No scans yet — upload one above.</span>
+		</li>`;
+		return;
+	}
 	scans.forEach((s) => galleryEl.appendChild(galleryItem(s)));
 	highlightActive();
 }
@@ -149,8 +155,9 @@ async function refreshGallery() {
 function galleryItem(scan) {
 	const li = document.createElement('li');
 	li.dataset.id = scan.id;
+	const fmt = (scan.format || '').toLowerCase();
 	li.innerHTML = `
-		<div class="thumb">🦷</div>
+		<div class="thumb" data-format="${fmt}">${fmt.slice(0, 3).toUpperCase()}</div>
 		<div class="meta">
 			<div class="name">${escapeHtml(scan.originalName)}</div>
 			<div class="sub"><span class="badge">${scan.format}</span> ${formatSize(scan.sizeBytes)} · ${formatDate(scan.uploadedAt)}</div>

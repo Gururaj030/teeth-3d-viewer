@@ -21,40 +21,40 @@
 	<div class="app">
 		<header class="titlebar">
 			<div class="brand">
-				<span class="logo">🦷</span>
+				<span class="logo">
+					<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-2.5 0-4.5 1.6-5.8 1.6C4.3 3.6 3 5 3 7.8c0 2.9.9 5.9 1.8 8.4.7 1.9 1.3 3.5 2.5 3.5 1.4 0 1.3-2.8 1.9-4.7.3-1 .8-1.8 1.8-1.8s1.5.8 1.8 1.8c.6 1.9.5 4.7 1.9 4.7 1.2 0 1.8-1.6 2.5-3.5C18 13.7 19 10.7 19 7.8c0-2.8-1.3-4.2-3.2-4.2C14.5 3.6 12.5 2 12 2z"/></svg>
+				</span>
 				<span class="brand-name">DentaView</span>
 			</div>
-			<nav class="title-menu">
-				<span>File</span>
-				<span>Help</span>
-				<span>Settings</span>
-			</nav>
 			<div class="topbar-actions">
 				<span class="pill" id="scanCount">0 scans</span>
 			</div>
 		</header>
 
-		<div class="ribbon" role="tablist" aria-label="Camera angle">
-			<button type="button" class="ribbon-tab active" data-view="front" role="tab" aria-selected="true">Front</button>
-			<button type="button" class="ribbon-tab" data-view="back" role="tab">Back</button>
-			<button type="button" class="ribbon-tab" data-view="left" role="tab">Left</button>
-			<button type="button" class="ribbon-tab" data-view="right" role="tab">Right</button>
-			<button type="button" class="ribbon-tab" data-view="top" role="tab">Top</button>
-			<button type="button" class="ribbon-tab" data-view="bottom" role="tab">Bottom</button>
-		</div>
-
-		<div class="icon-toolbar">
+		<div class="toolbar">
+			<div class="view-switch" role="tablist" aria-label="Camera angle">
+				<button type="button" class="view-tab active" data-view="front" role="tab" aria-selected="true">Front</button>
+				<button type="button" class="view-tab" data-view="back" role="tab">Back</button>
+				<button type="button" class="view-tab" data-view="left" role="tab">Left</button>
+				<button type="button" class="view-tab" data-view="right" role="tab">Right</button>
+				<button type="button" class="view-tab" data-view="top" role="tab">Top</button>
+				<button type="button" class="view-tab" data-view="bottom" role="tab">Bottom</button>
+			</div>
+			<div class="toolbar-spacer"></div>
 			<button type="button" id="resetBtn" class="icon-btn" title="Reset view">
-				<span class="ic">⟲</span><span class="ic-label">Reset view</span>
+				<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span>
+				<span class="ic-label">Reset view</span>
 			</button>
 			<span class="divider"></span>
 			<button type="button" id="selectAllBtn" class="icon-btn hidden" title="Select all teeth">
-				<span class="ic">☑</span><span class="ic-label">Select all teeth</span>
+				<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span>
+				<span class="ic-label">Select all teeth</span>
 			</button>
 			<span class="divider"></span>
 			<label class="icon-btn switch-btn" title="Toggle wireframe">
 				<input type="checkbox" id="wireframeToggle"/>
-				<span class="ic">◫</span><span class="ic-label">Wireframe</span>
+				<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg></span>
+				<span class="ic-label">Wireframe</span>
 			</label>
 		</div>
 
@@ -62,17 +62,27 @@
 			<aside class="sidebar">
 				<section class="card">
 					<button type="button" class="card-header" data-collapse aria-expanded="true">
-						<h2 class="card-title">Upload</h2>
+						<span class="card-header-main">
+							<span class="card-icon">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+							</span>
+							<h2 class="card-title">Upload</h2>
+						</span>
 						<span class="chev">⌄</span>
 					</button>
 					<div class="card-body">
 						<label id="dropzone" class="dropzone" for="fileInput">
-							<span class="dz-icon">⬆️</span>
+							<span class="dz-icon">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+							</span>
 							<span class="dz-main">Drop a scan or <u>browse</u></span>
 							<span class="dz-sub">STL · OBJ · PLY · glTF/GLB · max 150 MB</span>
 							<input type="file" id="fileInput" accept=".stl,.obj,.ply,.glb,.gltf" hidden/>
 						</label>
 						<div id="fileChosen" class="file-chosen hidden">
+							<span class="fc-icon">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+							</span>
 							<span id="fileChosenName" class="fc-name"></span>
 							<button id="uploadBtn" class="btn btn-primary" type="button">Upload</button>
 						</div>
@@ -81,7 +91,12 @@
 
 				<section class="card grow">
 					<button type="button" class="card-header" data-collapse aria-expanded="true">
-						<h2 class="card-title">Gallery</h2>
+						<span class="card-header-main">
+							<span class="card-icon">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+							</span>
+							<h2 class="card-title">Gallery</h2>
+						</span>
 						<span class="chev">⌄</span>
 					</button>
 					<div class="card-body">

@@ -16,6 +16,12 @@ let selGroup = null;          // temp pivot group used for multi-selection
 let originalTransforms = [];  // { mesh, pos, quat, scale } for reset
 let selectionListener = null;
 
+// Gum (gingiva) skinning: nearby gum vertices follow a moved tooth, weight
+// fading to 0 a few tooth-widths away, so the tissue stretches to close the
+// socket instead of leaving a hole. See buildGumSkin() / applyGumSkinForTooth().
+let gumSkin = null;       // { gum, fullBindPositions, byTooth: Map<Mesh, {indices, weights, bindPositions}> }
+let gumDirtyTooth = null; // tooth pending a gum-shape update, applied once per rendered frame
+
 const HILITE = new THREE.Color(0x3e9bd6);   // subtle blue tint on the selected surface (matches UI brand blue)
 const OUTLINE_COLOR = 0x2c7fb0;             // bright blue selection border (matches UI brand-dark)
 
@@ -48,7 +54,10 @@ export function initViewer(container) {
 	transform.setSize(0.9);
 	transform.addEventListener('dragging-changed', (e) => { controls.enabled = !e.value; });
 	// live-update the readout (dimensions) as the user moves/scales
-	transform.addEventListener('objectChange', () => { if (selectionListener) selectionListener(buildInfo()); });
+	transform.addEventListener('objectChange', () => {
+		if (gumSkin && gumSkin.byTooth.has(transform.object)) gumDirtyTooth = transform.object;
+		if (selectionListener) selectionListener(buildInfo());
+	});
 	scene.add(transform);
 
 	scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4450, 0.5));
@@ -83,6 +92,7 @@ export function initViewer(container) {
 	(function animate() {
 		requestAnimationFrame(animate);
 		controls.update();
+		if (gumDirtyTooth) { applyGumSkinForTooth(gumDirtyTooth); gumDirtyTooth = null; }
 		renderer.render(scene, camera);
 	})();
 }
@@ -206,6 +216,116 @@ export function resetParts() {
 		o.mesh.quaternion.copy(o.quat);
 		o.mesh.scale.copy(o.scale);
 	}
+	if (gumSkin) {
+		gumSkin.gum.geometry.attributes.position.array.set(gumSkin.fullBindPositions);
+		gumSkin.gum.geometry.attributes.position.needsUpdate = true;
+		gumSkin.gum.geometry.computeVertexNormals();
+	}
+}
+
+/** Bind each gum vertex to its nearest tooth (within a falloff radius derived
+ *  from the average tooth footprint) so moving that tooth later drags the
+ *  bound gum vertices along, weighted by proximity — closing the socket
+ *  instead of leaving a hole. Runs once per model load. */
+function buildGumSkin(gum, teeth) {
+	if (!gum || !teeth.length) return null;
+	gum.updateMatrixWorld(true);
+	teeth.forEach((t) => { t.updateMatrix(); t.updateMatrixWorld(true); t.userData.bindMatrix = t.matrix.clone(); });
+
+	const gPos = gum.geometry.attributes.position;
+	const fullBindPositions = new Float32Array(gPos.array);
+
+	// Falloff radius: ~0.6x the average tooth footprint, roughly matching a
+	// real interdental gum-margin width regardless of the file's units.
+	const box = new THREE.Box3().setFromObject(gum);
+	teeth.forEach((t) => box.expandByObject(t));
+	const maxDim = box.getSize(new THREE.Vector3()).length();
+	const R = Math.max((maxDim / teeth.length) * 0.6, 1e-6);
+	const cell = R;
+	const cellKey = (x, y, z) => `${Math.floor(x / cell)}_${Math.floor(y / cell)}_${Math.floor(z / cell)}`;
+
+	// Real clinical scans pack far more vertices than a falloff radius of a
+	// few mm needs to resolve — cap the sampled tooth points so binding stays
+	// fast (sub-second) regardless of source scan density.
+	const SAMPLE_BUDGET = 40000;
+	let totalToothVerts = 0;
+	teeth.forEach((t) => { totalToothVerts += t.geometry.attributes.position.count; });
+	const stride = Math.max(1, Math.floor(totalToothVerts / SAMPLE_BUDGET));
+
+	// Spatial hash of every tooth's (sampled) vertices, in gum-local space.
+	const gumInv = new THREE.Matrix4().copy(gum.matrixWorld).invert();
+	const grid = new Map();
+	const tmp = new THREE.Vector3();
+	teeth.forEach((tooth, ti) => {
+		const m = new THREE.Matrix4().multiplyMatrices(gumInv, tooth.matrixWorld);
+		const tPos = tooth.geometry.attributes.position;
+		for (let i = 0; i < tPos.count; i += stride) {
+			tmp.fromBufferAttribute(tPos, i).applyMatrix4(m);
+			const k = cellKey(tmp.x, tmp.y, tmp.z);
+			let arr = grid.get(k);
+			if (!arr) { arr = []; grid.set(k, arr); }
+			arr.push(ti, tmp.x, tmp.y, tmp.z);
+		}
+	});
+
+	// For every gum vertex, find the nearest tooth within R and record a
+	// smoothstep falloff weight (1 at the boundary, 0 at distance R).
+	const byToothIdx = new Map(); // toothIndex -> { indices: number[], weights: number[] }
+	const gv = new THREE.Vector3();
+	for (let i = 0; i < gPos.count; i++) {
+		gv.fromBufferAttribute(gPos, i);
+		const cx = Math.floor(gv.x / cell), cy = Math.floor(gv.y / cell), cz = Math.floor(gv.z / cell);
+		let bestTi = -1, bestD2 = Infinity;
+		for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+			const arr = grid.get(`${cx + dx}_${cy + dy}_${cz + dz}`);
+			if (!arr) continue;
+			for (let j = 0; j < arr.length; j += 4) {
+				const ddx = gv.x - arr[j + 1], ddy = gv.y - arr[j + 2], ddz = gv.z - arr[j + 3];
+				const d2 = ddx * ddx + ddy * ddy + ddz * ddz;
+				if (d2 < bestD2) { bestD2 = d2; bestTi = arr[j]; }
+			}
+		}
+		if (bestTi < 0 || bestD2 > R * R) continue;
+		const t = Math.max(0, 1 - Math.sqrt(bestD2) / R);
+		const w = t * t * (3 - 2 * t); // smoothstep
+		let rec = byToothIdx.get(bestTi);
+		if (!rec) { rec = { indices: [], weights: [] }; byToothIdx.set(bestTi, rec); }
+		rec.indices.push(i);
+		rec.weights.push(w);
+	}
+
+	// Freeze bind positions for just the affected gum vertices, keyed by tooth mesh.
+	const byTooth = new Map();
+	for (const [ti, rec] of byToothIdx) {
+		const bp = new Float32Array(rec.indices.length * 3);
+		rec.indices.forEach((vi, k) => {
+			bp[k * 3] = fullBindPositions[vi * 3];
+			bp[k * 3 + 1] = fullBindPositions[vi * 3 + 1];
+			bp[k * 3 + 2] = fullBindPositions[vi * 3 + 2];
+		});
+		byTooth.set(teeth[ti], { indices: Int32Array.from(rec.indices), weights: Float32Array.from(rec.weights), bindPositions: bp });
+	}
+
+	return { gum, fullBindPositions, byTooth };
+}
+
+/** Re-drag the gum vertices bound to `tooth` to follow its current transform,
+ *  blended between its bind pose (weight 0) and fully-transformed (weight 1). */
+function applyGumSkinForTooth(tooth) {
+	const rec = gumSkin && gumSkin.byTooth.get(tooth);
+	if (!rec) return;
+	tooth.updateMatrix();
+	const delta = new THREE.Matrix4().multiplyMatrices(tooth.matrix, new THREE.Matrix4().copy(tooth.userData.bindMatrix).invert());
+	const gPos = gumSkin.gum.geometry.attributes.position;
+	const { indices, weights, bindPositions } = rec;
+	const bindP = new THREE.Vector3(), moved = new THREE.Vector3();
+	for (let k = 0; k < indices.length; k++) {
+		bindP.set(bindPositions[k * 3], bindPositions[k * 3 + 1], bindPositions[k * 3 + 2]);
+		moved.copy(bindP).applyMatrix4(delta).lerp(bindP, 1 - weights[k]);
+		gPos.setXYZ(indices[k], moved.x, moved.y, moved.z);
+	}
+	gPos.needsUpdate = true;
+	gumSkin.gum.geometry.computeVertexNormals();
 }
 
 export function loadScan(url, format) {
@@ -306,6 +426,10 @@ function finish(object) {
 		object.traverse((c) => { if (c.isMesh) selectable.push(c); });
 	}
 
+	const gumMesh = parts.find((m) => (m.name || '').toLowerCase() === 'gum');
+	gumSkin = gumMesh ? buildGumSkin(gumMesh, selectable) : null;
+	gumDirtyTooth = null;
+
 	const rc = new THREE.Box3().setFromObject(object);
 	const size = rc.getSize(new THREE.Vector3());
 	const maxDim = Math.max(size.x, size.y, size.z) || 1;
@@ -324,6 +448,7 @@ function clearCurrent() {
 		if (c.material) (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => m.dispose());
 	});
 	currentObject = null; selectable = []; fitState = null;
+	gumSkin = null; gumDirtyTooth = null;
 }
 
 export function applyView(view) {

@@ -36,6 +36,8 @@ The [`samples/`](samples) folder contains generated test arches:
 | `lower-jaw.stl` / `upper-jaw.stl` | Clean full dental arches (single mesh) |
 | `lower-jaw-realistic.stl` / `upper-jaw-realistic.stl` | Arches with faults (missing tooth, cavity, chip, crowding, wear) |
 | `lower-jaw-selectable.obj` / `upper-jaw-selectable.obj` | **Multi-object** arches — each tooth is a separate, selectable mesh |
+| `human-lower-jaw-selectable.obj` / `human-upper-jaw-selectable.obj` | **Real patient scans**, per-tooth segmented (from the [Teeth3DS+](https://crns-smartvision.github.io/teeth3ds/) research dataset, CC BY-SA) — each tooth is a separate, selectable mesh named by FDI position |
+| `upper-jaw-scan.stl` / `lower-jaw-scan.stl` | Real patient scans, single fused mesh (no per-tooth split) |
 | `sample-tooth.stl` | Single tooth |
 
 > Per-tooth selection requires a multi-object model (the `.obj` files or a glTF with separate meshes). Single-mesh `.stl` files select as one object.
