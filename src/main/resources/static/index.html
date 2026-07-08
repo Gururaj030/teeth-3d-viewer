@@ -19,56 +19,78 @@
 </head>
 <body>
 	<div class="app">
-		<header class="topbar">
+		<header class="titlebar">
 			<div class="brand">
 				<span class="logo">🦷</span>
-				<div class="brand-text">
-					<span class="brand-name">DentaView</span>
-					<span class="brand-sub">3D dental scan viewer &amp; editor</span>
-				</div>
+				<span class="brand-name">DentaView</span>
 			</div>
+			<nav class="title-menu">
+				<span>File</span>
+				<span>Help</span>
+				<span>Settings</span>
+			</nav>
 			<div class="topbar-actions">
 				<span class="pill" id="scanCount">0 scans</span>
 			</div>
 		</header>
 
+		<div class="ribbon" role="tablist" aria-label="Camera angle">
+			<button type="button" class="ribbon-tab active" data-view="front" role="tab" aria-selected="true">Front</button>
+			<button type="button" class="ribbon-tab" data-view="back" role="tab">Back</button>
+			<button type="button" class="ribbon-tab" data-view="left" role="tab">Left</button>
+			<button type="button" class="ribbon-tab" data-view="right" role="tab">Right</button>
+			<button type="button" class="ribbon-tab" data-view="top" role="tab">Top</button>
+			<button type="button" class="ribbon-tab" data-view="bottom" role="tab">Bottom</button>
+		</div>
+
+		<div class="icon-toolbar">
+			<button type="button" id="resetBtn" class="icon-btn" title="Reset view">
+				<span class="ic">⟲</span><span class="ic-label">Reset view</span>
+			</button>
+			<span class="divider"></span>
+			<button type="button" id="selectAllBtn" class="icon-btn hidden" title="Select all teeth">
+				<span class="ic">☑</span><span class="ic-label">Select all teeth</span>
+			</button>
+			<span class="divider"></span>
+			<label class="icon-btn switch-btn" title="Toggle wireframe">
+				<input type="checkbox" id="wireframeToggle"/>
+				<span class="ic">◫</span><span class="ic-label">Wireframe</span>
+			</label>
+		</div>
+
 		<div class="body">
 			<aside class="sidebar">
 				<section class="card">
-					<h2 class="card-title">Upload</h2>
-					<label id="dropzone" class="dropzone" for="fileInput">
-						<span class="dz-icon">⬆️</span>
-						<span class="dz-main">Drop a scan or <u>browse</u></span>
-						<span class="dz-sub">STL · OBJ · PLY · glTF/GLB · max 150 MB</span>
-						<input type="file" id="fileInput" accept=".stl,.obj,.ply,.glb,.gltf" hidden/>
-					</label>
-					<div id="fileChosen" class="file-chosen hidden">
-						<span id="fileChosenName" class="fc-name"></span>
-						<button id="uploadBtn" class="btn btn-primary" type="button">Upload</button>
+					<button type="button" class="card-header" data-collapse aria-expanded="true">
+						<h2 class="card-title">Upload</h2>
+						<span class="chev">⌄</span>
+					</button>
+					<div class="card-body">
+						<label id="dropzone" class="dropzone" for="fileInput">
+							<span class="dz-icon">⬆️</span>
+							<span class="dz-main">Drop a scan or <u>browse</u></span>
+							<span class="dz-sub">STL · OBJ · PLY · glTF/GLB · max 150 MB</span>
+							<input type="file" id="fileInput" accept=".stl,.obj,.ply,.glb,.gltf" hidden/>
+						</label>
+						<div id="fileChosen" class="file-chosen hidden">
+							<span id="fileChosenName" class="fc-name"></span>
+							<button id="uploadBtn" class="btn btn-primary" type="button">Upload</button>
+						</div>
 					</div>
 				</section>
 
 				<section class="card grow">
-					<h2 class="card-title">Gallery</h2>
-					<ul id="gallery" class="gallery"></ul>
+					<button type="button" class="card-header" data-collapse aria-expanded="true">
+						<h2 class="card-title">Gallery</h2>
+						<span class="chev">⌄</span>
+					</button>
+					<div class="card-body">
+						<ul id="gallery" class="gallery"></ul>
+					</div>
 				</section>
 			</aside>
 
 			<main class="viewer-pane">
-				<div class="toolbar glass">
-					<div class="seg" role="group" aria-label="Camera angles">
-						<button type="button" data-view="front">Front</button>
-						<button type="button" data-view="back">Back</button>
-						<button type="button" data-view="left">Left</button>
-						<button type="button" data-view="right">Right</button>
-						<button type="button" data-view="top">Top</button>
-						<button type="button" data-view="bottom">Bottom</button>
-					</div>
-					<div class="tb-spacer"></div>
-					<label class="switch"><input type="checkbox" id="wireframeToggle"/><span>Wireframe</span></label>
-					<button type="button" id="resetBtn" class="btn btn-ghost">↺ Reset view</button>
-				</div>
-
 				<div id="viewer" class="viewer">
 					<div id="viewerHint" class="viewer-hint">
 						<div class="vh-emoji">🦷</div>
@@ -77,11 +99,26 @@
 					</div>
 
 					<!-- floating tooth inspector -->
-					<div id="inspector" class="inspector glass hidden">
+					<div id="inspector" class="inspector hidden">
 						<div class="insp-head">
 							<span class="insp-dot"></span>
 							<span id="inspName" class="insp-name">Tooth</span>
 							<button id="inspClose" class="insp-close" title="Deselect (Esc)">✕</button>
+						</div>
+						<div class="insp-dims">
+							<div class="dims-head">
+								<span class="dims-label">Dimensions</span>
+								<select id="unitSelect" class="unit-select" title="Measurement unit">
+									<option value="nm" selected>nm</option>
+									<option value="µm">µm</option>
+									<option value="mm">mm</option>
+								</select>
+							</div>
+							<div class="dims-grid">
+								<span class="dim"><b>W</b> <span id="dimX">–</span></span>
+								<span class="dim"><b>H</b> <span id="dimY">–</span></span>
+								<span class="dim"><b>D</b> <span id="dimZ">–</span></span>
+							</div>
 						</div>
 						<div class="insp-modes seg" role="group" aria-label="Transform mode">
 							<button type="button" data-mode="translate" class="active">✥ Move</button>
@@ -92,6 +129,28 @@
 					</div>
 
 					<button id="resetTeethBtn" class="btn btn-ghost reset-teeth hidden" type="button">↺ Reset teeth</button>
+
+					<!-- static axis legend, bottom-right -->
+					<div class="axis-legend" aria-hidden="true">
+						<svg viewBox="0 0 64 64" width="56" height="56">
+							<line x1="32" y1="32" x2="54" y2="32" stroke="#E0503B" stroke-width="2.5"/>
+							<line x1="32" y1="32" x2="32" y2="10" stroke="#2E9E6C" stroke-width="2.5"/>
+							<line x1="32" y1="32" x2="16" y2="48" stroke="#3E9BD6" stroke-width="2.5"/>
+							<circle cx="32" cy="32" r="2.5" fill="#5B6772"/>
+							<text x="56" y="35" font-size="9" fill="#E0503B" font-family="Inter, sans-serif">X</text>
+							<text x="27" y="8" font-size="9" fill="#2E9E6C" font-family="Inter, sans-serif">Y</text>
+							<text x="8" y="53" font-size="9" fill="#3E9BD6" font-family="Inter, sans-serif">Z</text>
+						</svg>
+					</div>
+				</div>
+
+				<div class="statusbar">
+					<span class="sb-icon">🖱️</span>
+					<span>Left-drag: Rotate</span>
+					<span class="sb-sep">·</span>
+					<span>Scroll: Zoom</span>
+					<span class="sb-sep">·</span>
+					<span>Right-drag: Pan</span>
 				</div>
 			</main>
 		</div>

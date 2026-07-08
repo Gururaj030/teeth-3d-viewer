@@ -5,17 +5,19 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 let renderer, scene, camera, controls, transform;
 let currentObject = null;
 let fitState = null;
 let selectable = [];          // meshes that can be picked
-let selected = null;          // currently selected mesh
+let selection = [];           // currently selected mesh(es)
+let selGroup = null;          // temp pivot group used for multi-selection
 let originalTransforms = [];  // { mesh, pos, quat, scale } for reset
 let selectionListener = null;
 
-const BASE_COLOR = 0xdcd6c8;
-const HILITE = new THREE.Color(0x39d0c4);
+const HILITE = new THREE.Color(0x3e9bd6);   // subtle blue tint on the selected surface (matches UI brand blue)
+const OUTLINE_COLOR = 0x2c7fb0;             // bright blue selection border (matches UI brand-dark)
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -30,7 +32,13 @@ export function initViewer(container) {
 	renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 	renderer.setPixelRatio(window.devicePixelRatio);
 	renderer.setSize(container.clientWidth, container.clientHeight);
+	renderer.toneMapping = THREE.ACESFilmicToneMapping;
+	renderer.toneMappingExposure = 1.05;
 	container.appendChild(renderer.domElement);
+
+	// Soft studio environment for realistic reflections on enamel & gum.
+	const pmrem = new THREE.PMREMGenerator(renderer);
+	scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
 	controls = new OrbitControls(camera, renderer.domElement);
 	controls.enableDamping = true;
@@ -39,15 +47,17 @@ export function initViewer(container) {
 	transform = new TransformControls(camera, renderer.domElement);
 	transform.setSize(0.9);
 	transform.addEventListener('dragging-changed', (e) => { controls.enabled = !e.value; });
+	// live-update the readout (dimensions) as the user moves/scales
+	transform.addEventListener('objectChange', () => { if (selectionListener) selectionListener(buildInfo()); });
 	scene.add(transform);
 
-	scene.add(new THREE.HemisphereLight(0xffffff, 0x2a3340, 1.15));
-	const key = new THREE.DirectionalLight(0xffffff, 1.5);
-	key.position.set(1, 1.4, 1);
+	scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4450, 0.5));
+	const key = new THREE.DirectionalLight(0xffffff, 1.1);
+	key.position.set(0.6, 1.2, 0.8);
 	camera.add(key);
-	const rim = new THREE.DirectionalLight(0x88aaff, 0.5);
-	rim.position.set(-1, 0.5, -1);
-	camera.add(rim);
+	const fill = new THREE.DirectionalLight(0xfff2ec, 0.5);
+	fill.position.set(-0.8, 0.2, 0.6);
+	camera.add(fill);
 	scene.add(camera);
 
 	// picking
@@ -83,32 +93,108 @@ function pick(e, container) {
 	pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 	raycaster.setFromCamera(pointer, camera);
 	const hits = raycaster.intersectObjects(selectable, false);
-	if (hits.length) selectMesh(hits[0].object);
+	if (hits.length) setSelection([hits[0].object]);
 	else deselect();
 }
 
-function selectMesh(mesh) {
-	if (selected === mesh) return;
-	clearHighlight();
-	selected = mesh;
-	mesh.material.emissive.copy(HILITE);
-	mesh.material.emissiveIntensity = 0.55;
-	transform.attach(mesh);
-	if (selectionListener) selectionListener(mesh.name || 'part');
+/** Select one or more meshes. A single sub-part attaches the gizmo directly;
+ *  multiple parts are gathered under a temporary pivot group at their centre. */
+function setSelection(meshes) {
+	deselect();
+	if (!meshes.length) return;
+	selection = meshes.slice();
+	selection.forEach(highlight);
+
+	const single = selection[0];
+	if (selection.length === 1 && single === currentObject) {
+		// whole single-mesh model
+		transform.attach(single);
+	} else if (selection.length === 1) {
+		transform.attach(single);
+	} else {
+		// multi-select: reparent all into a pivot group centred on the group bbox
+		const box = new THREE.Box3();
+		selection.forEach((m) => box.expandByObject(m));
+		selGroup = new THREE.Group();
+		selGroup.position.copy(box.getCenter(new THREE.Vector3()));
+		scene.add(selGroup);
+		selection.forEach((m) => selGroup.attach(m)); // keeps world transform
+		transform.attach(selGroup);
+	}
+	if (selectionListener) selectionListener(buildInfo());
+}
+
+/** Select every tooth (excludes the gum). */
+export function selectAllTeeth() {
+	if (selectable.length) setSelection(selectable);
 }
 
 export function deselect() {
-	clearHighlight();
+	selection.forEach(unhighlight);
 	transform.detach();
-	selected = null;
+	if (selGroup) {
+		// reparent teeth back to the model, preserving their edited world transforms
+		selection.forEach((m) => currentObject.attach(m));
+		scene.remove(selGroup);
+		selGroup = null;
+	}
+	selection = [];
 	if (selectionListener) selectionListener(null);
 }
 
-function clearHighlight() {
-	if (selected && selected.material && selected.material.emissive) {
-		selected.material.emissive.setHex(0x000000);
-		selected.material.emissiveIntensity = 1;
+function highlight(m) {
+	if (m.material && m.material.emissive) {
+		m.material.emissive.copy(HILITE);
+		m.material.emissiveIntensity = 0.22;
 	}
+	addOutline(m);
+}
+function unhighlight(m) {
+	if (m.material && m.material.emissive) {
+		m.material.emissive.setHex(0x000000);
+		m.material.emissiveIntensity = 1;
+	}
+	removeOutline(m);
+}
+
+// Inverted-hull outline: a slightly enlarged blue shell rendered back-faces-only,
+// so a crisp blue border shows around the selected mesh's silhouette.
+function addOutline(m) {
+	if (m.userData.outline) return;
+	const om = new THREE.Mesh(
+		m.geometry,
+		new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, side: THREE.BackSide, depthWrite: false }),
+	);
+	om.scale.setScalar(1.05);   // 5% larger shell → even blue border around the part
+	om.renderOrder = 1;
+	om.userData.isOutline = true;
+	m.add(om);
+	m.userData.outline = om;
+}
+function removeOutline(m) {
+	const om = m.userData.outline;
+	if (om) { m.remove(om); om.material.dispose(); m.userData.outline = null; }
+}
+
+/** Intrinsic size of a mesh (orientation-independent): geometry extent × world scale. */
+function meshDims(m) {
+	if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+	const s = m.geometry.boundingBox.getSize(new THREE.Vector3());
+	const ws = m.getWorldScale(new THREE.Vector3());
+	return { x: s.x * Math.abs(ws.x), y: s.y * Math.abs(ws.y), z: s.z * Math.abs(ws.z) };
+}
+
+/** Describe the current selection for the UI (name/count + dimensions in model units). */
+function buildInfo() {
+	if (!selection.length) return null;
+	if (selection.length === 1) {
+		const m = selection[0];
+		return { type: 'single', name: m.name || 'part', count: 1, dims: meshDims(m) };
+	}
+	const box = new THREE.Box3();
+	selection.forEach((m) => box.expandByObject(m));
+	const s = box.getSize(new THREE.Vector3());
+	return { type: 'all', name: 'All teeth', count: selection.length, dims: { x: s.x, y: s.y, z: s.z } };
 }
 
 export function onSelectionChange(cb) { selectionListener = cb; }
@@ -128,15 +214,15 @@ export function loadScan(url, format) {
 	return new Promise((resolve, reject) => {
 		const onErr = (err) => reject(err);
 		if (fmt === 'stl') {
-			new STLLoader().load(url, (g) => { finish(new THREE.Mesh(smooth(g), mat())); resolve(); }, undefined, onErr);
+			new STLLoader().load(url, (g) => { finish(new THREE.Mesh(smooth(g), materialFor('bone'))); resolve(); }, undefined, onErr);
 		} else if (fmt === 'ply') {
 			new PLYLoader().load(url, (g) => {
 				const vc = !!g.getAttribute('color');
-				finish(new THREE.Mesh(smooth(g), mat(vc))); resolve();
+				finish(new THREE.Mesh(smooth(g), vc ? vertexColorMat() : materialFor('bone'))); resolve();
 			}, undefined, onErr);
 		} else if (fmt === 'obj') {
 			new OBJLoader().load(url, (group) => {
-				group.traverse((c) => { if (c.isMesh) { c.geometry.computeVertexNormals(); c.material = mat(); } });
+				group.traverse((c) => { if (c.isMesh) { c.geometry.computeVertexNormals(); c.material = materialFor(c.name); } });
 				finish(group); resolve();
 			}, undefined, onErr);
 		} else if (fmt === 'glb' || fmt === 'gltf') {
@@ -146,11 +232,32 @@ export function loadScan(url, format) {
 }
 
 function smooth(g) { g.computeVertexNormals(); return g; }
-function mat(vertexColors = false) {
-	return new THREE.MeshStandardMaterial({
-		color: vertexColors ? 0xffffff : BASE_COLOR,
-		vertexColors, roughness: 0.5, metalness: 0.05, side: THREE.DoubleSide,
+
+// Pick a realistic material from a mesh/object name: pink gum, white enamel,
+// ivory bone as the fallback. Each call returns a fresh material so a single
+// mesh can be highlighted without affecting the others.
+function materialFor(name) {
+	const n = (name || '').toLowerCase();
+	if (n.includes('gum') || n.includes('gingiva')) {
+		return new THREE.MeshPhysicalMaterial({
+			color: 0xd07d76, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5,
+			sheen: 0.4, sheenColor: new THREE.Color(0xff9a90), side: THREE.DoubleSide,
+		});
+	}
+	if (/tooth|teeth|incisor|canine|premolar|molar|crown|enamel/.test(n)) {
+		return new THREE.MeshPhysicalMaterial({
+			color: 0xf3efe4, roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.28,
+			metalness: 0.0, side: THREE.DoubleSide,
+		});
+	}
+	// bone / single-mesh scans (e.g. the real mandible cast) → warm ivory
+	return new THREE.MeshPhysicalMaterial({
+		color: 0xe9e0cd, roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.45, side: THREE.DoubleSide,
 	});
+}
+
+function vertexColorMat() {
+	return new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.5, side: THREE.DoubleSide });
 }
 
 function finish(object) {
@@ -162,6 +269,11 @@ function finish(object) {
 	// sit on the tooth itself, not the arch centre.
 	const parts = [];
 	object.traverse((c) => { if (c.isMesh) parts.push(c); });
+	// Give each mesh its own material instance so one part can be highlighted
+	// without affecting others (glTF shares materials across meshes by default).
+	for (const m of parts) {
+		if (m.material) m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+	}
 	const flat = parts.every((m) => m === object || m.parent === object);
 	if (flat) {
 		for (const m of parts) {

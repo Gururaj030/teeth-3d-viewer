@@ -1,6 +1,7 @@
 import {
 	initViewer, loadScan, applyView, resetView, setWireframe,
 	onSelectionChange, setTransformMode, deselect, resetParts, hasSelectableParts,
+	selectAllTeeth,
 } from './viewer.js';
 
 const API = '/api/scans';
@@ -17,28 +18,68 @@ const wireframeToggle = $('wireframeToggle');
 const inspector = $('inspector');
 const inspName = $('inspName');
 const resetTeethBtn = $('resetTeethBtn');
+const selectAllBtn = $('selectAllBtn');
+const unitSelect = $('unitSelect');
 const scanCount = $('scanCount');
 
 let activeId = null;
 let pendingFile = null;
+let lastDims = null;   // { x, y, z } in model units, for re-formatting on unit change
+
+// Model units are treated as millimetres (the standard for dental 3D files).
+const UNIT_FACTOR = { mm: 1, 'µm': 1000, nm: 1000000 };
 
 initViewer($('viewer'));
 
 // ---- viewer selection -> inspector panel ----
-onSelectionChange((name) => {
-	if (name) {
-		inspName.textContent = prettyToothName(name);
+onSelectionChange((info) => {
+	if (info) {
+		inspName.textContent = info.type === 'all'
+			? `All teeth (${info.count})`
+			: prettyToothName(info.name);
+		lastDims = info.dims;
+		renderDims();
 		inspector.classList.remove('hidden');
 	} else {
 		inspector.classList.add('hidden');
+		lastDims = null;
 	}
 });
 
-// ---- toolbar ----
-document.querySelectorAll('.seg [data-view]').forEach((b) =>
-	b.addEventListener('click', () => applyView(b.dataset.view)));
-$('resetBtn').addEventListener('click', resetView);
+function renderDims() {
+	if (!lastDims) return;
+	const u = unitSelect.value;
+	const f = UNIT_FACTOR[u];
+	const fmt = (v) => {
+		const n = v * f;
+		return u === 'mm' ? n.toFixed(2) : Math.round(n).toLocaleString();
+	};
+	$('dimX').textContent = `${fmt(lastDims.x)} ${u}`;
+	$('dimY').textContent = `${fmt(lastDims.y)} ${u}`;
+	$('dimZ').textContent = `${fmt(lastDims.z)} ${u}`;
+}
+unitSelect.addEventListener('change', renderDims);
+
+// ---- ribbon (camera angle tabs) ----
+document.querySelectorAll('.ribbon-tab').forEach((b) =>
+	b.addEventListener('click', () => { applyView(b.dataset.view); setActiveView(b.dataset.view); }));
+function setActiveView(view) {
+	document.querySelectorAll('.ribbon-tab').forEach((b) =>
+		b.classList.toggle('active', b.dataset.view === view));
+}
+
+// ---- icon toolbar ----
+$('resetBtn').addEventListener('click', () => { resetView(); setActiveView('front'); });
+selectAllBtn.addEventListener('click', selectAllTeeth);
 wireframeToggle.addEventListener('change', () => setWireframe(wireframeToggle.checked));
+
+// ---- sidebar section collapse ----
+document.querySelectorAll('.card-header[data-collapse]').forEach((h) =>
+	h.addEventListener('click', () => {
+		const card = h.closest('.card');
+		const collapsed = card.classList.toggle('collapsed');
+		h.setAttribute('aria-expanded', String(!collapsed));
+	}));
 
 // ---- transform modes ----
 document.querySelectorAll('.insp-modes [data-mode]').forEach((b) =>
@@ -135,8 +176,11 @@ async function openScan(scan) {
 	toast(`Loading ${scan.originalName}…`, 'info');
 	try {
 		await loadScan(`${API}/${scan.id}/file`, scan.format);
-		resetTeethBtn.classList.toggle('hidden', !hasSelectableParts());
-		if (hasSelectableParts()) toast('Tip: click a tooth to select & move it', 'ok');
+		setActiveView('front');
+		const multi = hasSelectableParts();
+		resetTeethBtn.classList.toggle('hidden', !multi);
+		selectAllBtn.classList.toggle('hidden', !multi);
+		if (multi) toast('Tip: click a tooth to select it, or “Select all teeth”', 'ok');
 	} catch (err) {
 		console.error(err);
 		toast('Could not render this file', 'err');
