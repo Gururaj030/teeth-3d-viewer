@@ -451,9 +451,13 @@ function clearCurrent() {
 	gumSkin = null; gumDirtyTooth = null;
 }
 
-export function applyView(view) {
+/** Move the camera to a named preset angle. By default snaps to the original
+ *  fitted distance; pass `preserveZoom: true` to keep the current zoom level
+ *  (used when switching angles via the view tabs, as opposed to Reset view). */
+export function applyView(view, { preserveZoom = false } = {}) {
 	if (!fitState) return;
-	const d = fitState.distance, c = fitState.center;
+	const c = fitState.center;
+	const d = preserveZoom ? camera.position.distanceTo(c) : fitState.distance;
 	const dirs = { front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, 0], bottom: [0, -1, 0] };
 	const dir = dirs[view] || dirs.front;
 	camera.position.set(c.x + dir[0] * d, c.y + dir[1] * d, c.z + dir[2] * d);
@@ -464,6 +468,16 @@ export function applyView(view) {
 }
 
 export function resetView() { applyView('front'); }
+
+/** Dolly the camera toward/away from the current orbit target.
+ *  factor < 1 zooms in (moves closer), factor > 1 zooms out. */
+export function zoomBy(factor) {
+	const offset = new THREE.Vector3().subVectors(camera.position, controls.target);
+	const dist = Math.min(Math.max(offset.length() * factor, 1e-6), 1e9);
+	offset.setLength(dist);
+	camera.position.copy(controls.target).add(offset);
+	controls.update();
+}
 
 export function setWireframe(on) {
 	if (!currentObject) return;

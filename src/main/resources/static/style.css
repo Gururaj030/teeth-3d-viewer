@@ -301,6 +301,22 @@ body {
 .reset-teeth { position: absolute; right: 16px; bottom: 16px; }
 .reset-teeth.hidden { display: none; }
 
+/* zoom controls */
+.zoom-controls {
+	position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+	display: flex; flex-direction: column; align-items: stretch;
+	background: rgba(255, 255, 255, 0.9); border: 1px solid var(--border);
+	border-radius: 10px; box-shadow: var(--shadow); overflow: hidden;
+}
+.zoom-controls button {
+	width: 34px; height: 34px; display: grid; place-items: center;
+	background: transparent; border: none; color: var(--muted); cursor: pointer;
+	transition: all 0.14s ease;
+}
+.zoom-controls button svg { width: 16px; height: 16px; }
+.zoom-controls button:hover { background: var(--panel-alt); color: var(--text); }
+.zoom-divider { height: 1px; background: var(--border); }
+
 /* axis legend */
 .axis-legend {
 	position: absolute; right: 14px; top: 14px; width: 56px; height: 56px;

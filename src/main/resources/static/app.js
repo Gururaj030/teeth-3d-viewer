@@ -1,8 +1,10 @@
 import {
 	initViewer, loadScan, applyView, resetView, setWireframe,
 	onSelectionChange, setTransformMode, deselect, resetParts, hasSelectableParts,
-	selectAllTeeth,
+	selectAllTeeth, zoomBy,
 } from './viewer.js';
+
+const ZOOM_STEP = 0.8; // >1 factors zoom out; reciprocal zooms in by the same visual amount
 
 const API = '/api/scans';
 const $ = (id) => document.getElementById(id);
@@ -62,7 +64,7 @@ unitSelect.addEventListener('change', renderDims);
 
 // ---- view-angle switch ----
 document.querySelectorAll('.view-tab').forEach((b) =>
-	b.addEventListener('click', () => { applyView(b.dataset.view); setActiveView(b.dataset.view); }));
+	b.addEventListener('click', () => { applyView(b.dataset.view, { preserveZoom: true }); setActiveView(b.dataset.view); }));
 function setActiveView(view) {
 	document.querySelectorAll('.view-tab').forEach((b) =>
 		b.classList.toggle('active', b.dataset.view === view));
@@ -72,6 +74,10 @@ function setActiveView(view) {
 $('resetBtn').addEventListener('click', () => { resetView(); setActiveView('front'); });
 selectAllBtn.addEventListener('click', selectAllTeeth);
 wireframeToggle.addEventListener('change', () => setWireframe(wireframeToggle.checked));
+
+// ---- zoom controls ----
+$('zoomInBtn').addEventListener('click', () => zoomBy(ZOOM_STEP));
+$('zoomOutBtn').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
 
 // ---- sidebar section collapse ----
 document.querySelectorAll('.card-header[data-collapse]').forEach((h) =>
@@ -100,6 +106,8 @@ window.addEventListener('keydown', (e) => {
 	else if (e.key === 'e' || e.key === 'E') setMode('rotate');
 	else if (e.key === 'r' || e.key === 'R') setMode('scale');
 	else if (e.key === 'Escape') deselect();
+	else if (e.key === '+' || e.key === '=') zoomBy(ZOOM_STEP);
+	else if (e.key === '-' || e.key === '_') zoomBy(1 / ZOOM_STEP);
 });
 
 // ---- drag & drop + file pick ----
