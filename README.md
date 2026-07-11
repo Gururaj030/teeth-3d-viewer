@@ -27,6 +27,42 @@ Requires JDK 17. (On macOS with Homebrew: `export JAVA_HOME=/opt/homebrew/opt/op
 
 Then open <http://localhost:8080>.
 
+## Sharing a live demo (localtunnel)
+
+Expose the locally-running app on a temporary public URL — no account or card needed.
+The link is live only while your machine and both processes below are running.
+
+**1. Start the app** on `localhost:8080` (H2 console disabled since it will be public):
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17   # macOS/Homebrew — adjust for your JDK
+./mvnw clean package -DskipTests                # build the jar (skip if already built)
+"$JAVA_HOME/bin/java" -jar target/teeth-3d-viewer-0.0.1-SNAPSHOT.jar --spring.h2.console.enabled=false
+```
+
+**2. Start the tunnel** in a second terminal (requires Node):
+
+```bash
+npx localtunnel --port 8080
+# optional fixed URL: npx localtunnel --port 8080 --subdomain dentaview-demo
+```
+
+It prints `your url is: https://<random>.loca.lt` (random subdomain unless you pass `--subdomain`).
+
+**3. Visitors** open that URL, then on localtunnel's one-time reminder page enter the
+tunnel password — your public IP, shown by:
+
+```bash
+curl https://loca.lt/mytunnelpassword
+```
+
+**Stop the demo:**
+
+```bash
+pkill -f localtunnel
+lsof -tiTCP:8080 | xargs kill
+```
+
 ## Sample models
 
 The [`samples/`](samples) folder contains generated test arches:
